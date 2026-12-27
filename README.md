@@ -88,6 +88,8 @@ The program's error output and exit code are Dyalog's own.
 Dyalog ends each line it writes to a redirected stdout with a carriage return, and the script turns each one into a line feed.
 `bin/run-program-tests.sh` tests the script with the program in `program-tests/maze`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
 
+`bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test` and `programs.stdout`, separated by tabs.
+
 ## Benchmarking
 
 There are two scripts you can use to benchmark the test runner:
