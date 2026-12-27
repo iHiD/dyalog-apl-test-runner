@@ -1,0 +1,113 @@
+:Namespace Interop
+⍝ Passes each call of one of the library's functions to the caller, and returns the reply.
+⍝ INTEROP_CALLS and INTEROP_REPLIES hold the paths of the two named pipes.
+
+    ⎕IO ⎕ML←1 1
+    NL←⎕UCS 10
+    TAB←⎕UCS 9
+    PROGRAM←'Main.apln'
+    started←0
+
+    ∇ reply←name Exec args;line;status;tab
+    ⍝ Sends the call with the line of Main.apln that made it → the value of the reply.
+    ⍝ args is a list of character vectors.
+    ⍝ It stops the program if the caller replies with an error, or says the run is complete.
+      reply←''
+      :If ~started
+          ⍝ A broken line of Main.apln can run while the file is being fixed
+          :Return
+      :EndIf
+      Send∊(⊂name),TAB∘,¨(⊂⍕CallerLine),args
+      reply←Receive
+      tab←reply⍳TAB
+      status←(tab-1)↑reply
+      reply←tab↓reply
+      :If status≡'done'
+          ⎕OFF 0
+      :ElseIf status≢'ok'
+          ⎕OFF 1
+      :EndIf
+    ∇
+
+    Number←{⎕PP←17 ⋄ '-'@('¯'∘=)⍕⍵}
+    Boolean←{⊃(1+0≢⍵)⌷'false' 'true'}
+    ToNumber←{⊃2⊃⎕VFI'¯'@('-'∘=)⍵}
+
+    ∇ Run;files;lines;call;result;⎕TRAP
+    ⍝ Loads every namespace in the folder and calls Main.Main
+      files←⊃⎕NINFO⍠1⊢'*.apln'
+      {}{2 #.⎕FIX'file://',⍵}¨files~'Interop.apln'PROGRAM
+
+      ⍝ ⎕FIX counts lines from 0, and prints an error with that number.
+      ⍝ A comment line in front makes its numbers the lines of the file.
+      lines←⊃⎕NGET PROGRAM 1
+      ⎕SIGNAL 0
+      {}2 #.⎕FIX(⊂'⍝ ',PROGRAM),lines
+      :If 0≠⎕DMX.EN
+          ⎕OFF 1
+      :EndIf
+      :If 3≠#.⎕NC'Main.Main'
+          ⍞←PROGRAM,' has no function named Main',NL
+          ⎕OFF 1
+      :EndIf
+
+      calls←(Environment'INTEROP_CALLS')⎕NTIE 0 1
+      replies←(Environment'INTEROP_REPLIES')⎕NTIE 0 0
+      started←1
+      {}'program_started'Exec ⍬
+
+      ⎕TRAP←(0 1000)'E' '#.Interop.Fail'
+      (result call)←(1 1⊃#.Main.⎕AT'Main')('#.Main.Main',' ⍬'/⍨0≠1 2⊃#.Main.⎕AT'Main')
+      :If result=0
+          ⍎call
+      :Else
+          {}⍎call
+      :EndIf
+    ∇
+
+    ∇ Fail;line;dm
+    ⍝ Runs where an error happened that the program didn't trap.
+    ⍝ Prints the error as the session shows it, with the line of Main.apln in front.
+      ⎕TRAP←0⍴⎕TRAP
+      line←CallerLine
+      dm←⎕DMX.DM
+      ⍞←((×line)/PROGRAM,':',(⍕line),': '),⎕DMX.EM,((×≢⎕DMX.Message)/': ',⎕DMX.Message),NL
+      ⍞←∊(1↓dm),¨NL
+      ⎕OFF 1
+    ∇
+
+    ∇ line←CallerLine;names;lines;i;start;count
+    ⍝ The line of Main.apln that the nearest function of Main is on, or 0
+      (names lines)←⎕XSI ⎕LC
+      line←0
+      :For i :In ⍸(⊂'#.Main.')≡¨7↑¨names
+          :Trap 0
+              ⍝ Where the function starts in the source, and how many lines it has there.
+              ⍝ A function made at run time has no lines in the source.
+              (start count)←54 55 ⎕ATX i⊃names
+              :If 0<count
+                  line←start+i⊃lines
+                  :Return
+              :EndIf
+          :EndTrap
+      :EndFor
+    ∇
+
+    Environment←{2 ⎕NQ #'GetEnvironment'⍵}
+
+    Send←{{}(⎕UCS'UTF-8'⎕UCS ⍵,NL)⎕NAPPEND calls 80}
+
+    ∇ line←Receive;byte
+    ⍝ One line of the replies pipe. Reading a byte at a time never waits for more than the line.
+      line←''
+      :Repeat
+          byte←⎕NREAD replies 80 1
+          :If (0=≢byte)∨NL≡⊃byte
+              :Leave
+          :EndIf
+          line,←byte
+      :EndRepeat
+      line←'UTF-8'⎕UCS ⎕UCS line
+    ∇
+
+:EndNamespace
