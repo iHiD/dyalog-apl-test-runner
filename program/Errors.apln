@@ -1,0 +1,78 @@
+:Namespace Errors
+⍝ Sends the errors of a program as @error_raised, with one @error_frame_added for each function of Main.apln that an error happened in.
+⍝ bin/run-program.sh names this file in INTEROP_SCRIPTS, so the world's Interop.Run fixes it and calls Fixed and Failed.
+⍝ The world's Interop.Fail still prints Dyalog's message to stderr and stops the program.
+
+    ⎕IO ⎕ML←1 1
+    PROGRAM←'Main.apln'
+
+    ∇ Fixed;text;lines;k;match;line;message;column;type;raw;source
+    ⍝ Runs after Interop.Run fixes Main.apln.
+    ⍝ ⎕FIX writes each function it can't fix to stderr, as "line(9,4) : error AC0008: ..." with a caret on the next line.
+    ⍝ bin/run-program.sh sends stderr to the file in DYALOG_STDERR, so the message can be read back here.
+      :Trap 22
+          text←⊃⎕NGET(#.Interop.Environment'DYALOG_STDERR')1
+      :Else
+          :Return
+      :EndTrap
+      lines←⊃#.Interop.⎕NGET PROGRAM 1
+      :For k :In ⍳≢text
+          match←'^line\((\d+),(\d+)\) : error (\w+): (.*)$'⎕S'\1\n\2\n\3\n\4'⍠'ML' 1⊢k⊃text
+          :If 0<≢match
+              (line column type message)←(⊃match)⊆⍨~(⊃match)∊⎕UCS 10
+              line←⊃⊃(//)⎕VFI line
+              message←{(⌽∨\⌽' '≠⍵)/⍵}message
+              raw←k⊃text
+              :If k<≢text
+                  raw←raw,(⎕UCS 10),(k+1)⊃text
+              :EndIf
+              source←(line⌊1+≢lines)⊃lines,⊂''
+              ⍝ The caret points at the start of the quoted line, so the column is where the function's line starts
+              column←⊃⍸(' '≠source),1
+              #.Interop.Event'error_raised' 'compile'(⍕line)type message'file'PROGRAM'start_column'(⍕column)'raw'raw
+          :EndIf
+      :EndFor
+    ∇
+
+    ∇ Failed;lines;dm;line;column;names;lcs;i;start;count;source;statement;offset;at;begin;found;fields
+    ⍝ Runs in Interop.Fail, so ⎕DMX describes the error that the program didn't trap.
+      dm←⎕DMX.DM
+      line←#.Interop.CallerLine
+      column←''
+      :If (0<line)∧3≤≢dm
+          ⍝ The second line of dm is the statement after its function and line, as in "Main[3] x←1÷0", and the third has a caret under the token that failed.
+          source←(line⌊1+≢lines)⊃(lines←⊃#.Interop.⎕NGET PROGRAM 1),⊂''
+          statement←2⊃dm
+          offset←statement⍳']'
+          :If offset<≢statement
+              at←(3⊃dm)⍳'∧'
+              begin←offset+⊃⍸' '≠offset↓statement
+              statement←(begin-1)↓statement
+              found←⊃(⍸statement⍷source),0
+              :If (0<found)∧at≤≢3⊃dm
+                  column←⍕found+at-begin
+              :EndIf
+          :EndIf
+      :EndIf
+      fields←'error_raised' 'runtime'(⍕line)(⎕DMX.EM)(⎕DMX.Message)'file'PROGRAM
+      :If 0<≢column
+          fields,←'start_column'column
+      :EndIf
+      fields,←'raw'(¯1↓∊dm,¨⎕UCS 10)
+      #.Interop.Event fields
+
+      ⍝ One frame for each function of Main.apln on the stack, innermost first
+      (names lcs)←⎕XSI ⎕LC
+      :For i :In ⍸(⊂'#.Main.')≡¨7↑¨names
+          :Trap 0
+              (start count)←54 55 ⎕ATX i⊃names
+          :Else
+              count←0
+          :EndTrap
+          :If 0<count
+              #.Interop.Event'error_frame_added'(⍕start+i⊃lcs)PROGRAM(7↓i⊃names)
+          :EndIf
+      :EndFor
+    ∇
+
+:EndNamespace

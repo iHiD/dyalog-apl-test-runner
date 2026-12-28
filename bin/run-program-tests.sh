@@ -10,13 +10,13 @@
 # Example:
 # ./bin/run-program-tests.sh
 
-program_dir=$(realpath program-tests/maze)
 exit_code=0
 
 # Runs the program, answers each call with the next argument (or "ok" once
 # they run out), and compares the calls, the output and the exit code.
 check() {
     name="$1"
+    program_dir=$(realpath "program-tests/${PROGRAM:-maze}")
     expected_calls=$(printf '%b' "$2")
     expected_output="$3"
     expected_exit_code="$4"
@@ -54,19 +54,24 @@ check() {
 }
 
 check "calls carry their lines and replies reach the program" \
-    '@launched\ttests.results_per_test\tprograms.stdout\nprogram_started\t0\nmove\t5\ncan_move\t6\nturn_left\t7' "finished" 3 \
+    '@launched\ttests.results_per_test\tprograms.stdout\tprograms.structured_errors\nprogram_started\t0\nmove\t5\ncan_move\t6\nturn_left\t7' "finished" 3 \
     'ok' 'ok' 'ok\ttrue' 'ok'
 
 check "a false reply takes the other branch" \
-    '@launched\ttests.results_per_test\tprograms.stdout\nprogram_started\t0\nmove\t5\ncan_move\t6\nturn_right\t9' "finished" 3 \
+    '@launched\ttests.results_per_test\tprograms.stdout\tprograms.structured_errors\nprogram_started\t0\nmove\t5\ncan_move\t6\nturn_right\t9' "finished" 3 \
     'ok' 'ok' 'ok\tfalse' 'ok'
 
 check "an error reply stops the program with exit code 1" \
-    '@launched\ttests.results_per_test\tprograms.stdout\nprogram_started\t0\nmove\t5' "" 1 \
+    '@launched\ttests.results_per_test\tprograms.stdout\tprograms.structured_errors\nprogram_started\t0\nmove\t5' "" 1 \
     'ok' 'error\tYou walked into a wall'
 
 check "a done reply stops the program with exit code 0" \
-    '@launched\ttests.results_per_test\tprograms.stdout\nprogram_started\t0\nmove\t5' "" 0 \
+    '@launched\ttests.results_per_test\tprograms.stdout\tprograms.structured_errors\nprogram_started\t0\nmove\t5' "" 0 \
     'ok' 'done'
+
+# The errors program divides by zero in a function that Main calls
+PROGRAM=errors check "an error is sent with its line, type, column and functions" \
+    '@launched\ttests.results_per_test\tprograms.stdout\tprograms.structured_errors\nprogram_started\t0\nmove\t10\nmove\t5\n@error_raised\truntime\t6\tDOMAIN ERROR\tDivide by zero\tfile\tMain.apln\tstart_column\t10\traw\tDOMAIN ERROR\\nHalf[2] r←x÷0\\n           ∧\n@error_frame_added\t6\tMain.apln\tHalf\n@error_frame_added\t11\tMain.apln\tMain' \
+    "$(printf 'Main.apln:6: DOMAIN ERROR: Divide by zero\nHalf[2] r←x÷0\n           ∧')" 1
 
 exit ${exit_code}

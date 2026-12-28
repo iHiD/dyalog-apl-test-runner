@@ -16,5 +16,6 @@ ENV PATH=/opt/dyalog:/bin:/usr/bin
 
 WORKDIR /opt/test-runner
 COPY bin/run.sh bin/run.apls bin/run-program.sh bin/
+COPY program program/
 COPY APLSource APLSource/
 ENTRYPOINT ["/opt/test-runner/bin/run.sh"]
