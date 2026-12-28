@@ -10,13 +10,13 @@
 # Example:
 # ./bin/run-program-tests.sh
 
-program_dir=$(realpath program-tests/maze)
 exit_code=0
 
 # Runs the program, answers each call with the next argument (or "ok" once
 # they run out), and compares the calls, the output and the exit code.
 check() {
     name="$1"
+    program_dir=$(realpath "program-tests/${PROGRAM:-maze}")
     expected_calls=$(printf '%b' "$2")
     expected_output="$3"
     expected_exit_code="$4"
@@ -54,19 +54,24 @@ check() {
 }
 
 check "calls carry their lines and replies reach the program" \
-    '@launched\ttests.results_per_test\tprograms.stdout\nprogram_started\t0\nmove\t5\ncan_move\t6\nturn_left\t7' "finished" 3 \
+    '@launched\ttests.results_per_test\tprograms.stdout\tprograms.executed_lines\nprogram_started\t0\n@line_started\t5\nmove\t5\n@line_started\t6\ncan_move\t6\n@line_started\t7\nturn_left\t7\n@line_started\t11\n@line_started\t12' "finished" 3 \
     'ok' 'ok' 'ok\ttrue' 'ok'
 
 check "a false reply takes the other branch" \
-    '@launched\ttests.results_per_test\tprograms.stdout\nprogram_started\t0\nmove\t5\ncan_move\t6\nturn_right\t9' "finished" 3 \
+    '@launched\ttests.results_per_test\tprograms.stdout\tprograms.executed_lines\nprogram_started\t0\n@line_started\t5\nmove\t5\n@line_started\t6\ncan_move\t6\n@line_started\t9\nturn_right\t9\n@line_started\t11\n@line_started\t12' "finished" 3 \
     'ok' 'ok' 'ok\tfalse' 'ok'
 
 check "an error reply stops the program with exit code 1" \
-    '@launched\ttests.results_per_test\tprograms.stdout\nprogram_started\t0\nmove\t5' "" 1 \
+    '@launched\ttests.results_per_test\tprograms.stdout\tprograms.executed_lines\nprogram_started\t0\n@line_started\t5\nmove\t5' "" 1 \
     'ok' 'error\tYou walked into a wall'
 
 check "a done reply stops the program with exit code 0" \
-    '@launched\ttests.results_per_test\tprograms.stdout\nprogram_started\t0\nmove\t5' "" 0 \
+    '@launched\ttests.results_per_test\tprograms.stdout\tprograms.executed_lines\nprogram_started\t0\n@line_started\t5\nmove\t5' "" 0 \
     'ok' 'done'
+
+# The lines program has a loop, a value set from a function's result and a dfn
+PROGRAM=lines check "each line is sent before it runs, with the values it sets" \
+    '@launched\ttests.results_per_test\tprograms.stdout\tprograms.executed_lines\nprogram_started\t0\n@line_started\t19\n@line_started\t6\n@variable_changed\t6\tn\t2\n@variable_changed\t6\tr\t0\n@line_started\t7\n@variable_changed\t7\ti\t1\n@line_started\t8\nmove\t8\n@line_started\t9\n@variable_changed\t9\tr\t1\n@line_started\t7\n@variable_changed\t7\ti\t2\n@line_started\t8\nmove\t8\n@line_started\t9\n@variable_changed\t9\tr\t2\n@line_started\t7\n@variable_changed\t19\tsteps\t2\n@line_started\t20\n@variable_changed\t20\ttotal\t2\n@line_started\t21\n@variable_changed\t21\tname\t'"'"'it'"''"'s'"'"'\n@line_started\t22\ncan_move\t22\nmove\t22\nmove\t22\n@line_started\t23\n@line_started\t14\n@variable_changed\t14\t⍵\t2\n@variable_changed\t14\ta\t4\n@line_started\t15\n@variable_changed\t23\tsteps\t5\n@line_started\t24' "done 5" 0 \
+    'ok' 'ok' 'ok' 'ok\ttrue' 'ok' 'ok'
 
 exit ${exit_code}

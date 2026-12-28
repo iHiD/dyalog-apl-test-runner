@@ -1,0 +1,284 @@
+:Namespace Lines
+⍝ Sends each line of Main.apln as it runs, with the values each line sets.
+⍝ bin/run-program.sh names this file in INTEROP_SCRIPTS, so the world's Interop.Run fixes it and runs Started before Main.Main.
+⍝ Started puts a stop on every line of each function of #.Main, and a ⎕TRAP on event 1001 calls Hit at each stop.
+⍝ Hit sends the changes since the last stop, then the line.
+⍝ In a tradfn, Hit's result branches back to the stopped line, which carries on.
+⍝ A dfn can't branch, so it suspends, and the next line that bin/run-program.sh feeds the session resumes it.
+
+    ⎕IO ⎕ML←1 1
+    LIMIT←10000
+    MAX_VALUE←200
+
+    ⍝ Each function of #.Main that has lines in the file: its name, its first line in the file, 1 for a tradfn or 2 for a dfn, and a tradfn's local names.
+    names←starts←kinds←locals←⍬
+    ⍝ For each of those functions, one entry for each of its lines from 0: the line to send, or ¯1 to send nothing.
+    maps←⍬
+
+    ⍝ One entry for each function of #.Main on the stack, outermost first: its name, the last line it started, and the values of its locals then.
+    frameNames←frameLines←frameLocals←frameValues←⍬
+
+    ⍝ The values of #.Main's own variables at the last stop.
+    globalNames←globalValues←⍬
+
+    ⍝ The line the program is on, for the variables of #.Main.
+    current←0
+    count←0
+
+    ∇ Started;name;start;length;class;map
+    ⍝ Runs in Interop.Run, so the trap it adds is Run's.
+      :For name :In #.Main.⎕NL ¯3 ¯4
+          name←name~' '
+          :Trap 0
+              (start length)←54 55 ⎕ATX'#.Main.',name
+          :Else
+              length←0
+          :EndTrap
+          :If 0<length
+              class←#.Main.⎕NC⊂name
+              names,←⊂name
+              starts,←start
+              kinds,←1+(class=3.2)∨class=4.2
+              locals,←⊂HeaderNames name
+              maps,←⊂map←LineMap name
+              :If class∊3.2 4.2
+                  ⍝ A dfn's line 0 is where it starts, and a stop there can't be resumed
+                  {}(⍳length)⎕STOP'#.Main.',name
+              :Else
+                  {}(0,(1↓map≥0)/⍳¯1+≢map)⎕STOP'#.Main.',name
+              :EndIf
+          :EndIf
+      :EndFor
+      globalNames←#.Main.⎕NL ¯2
+      globalValues←#.Main⍎¨globalNames,⊂'0'
+      globalValues←¯1↓globalValues
+      ⍝ The trap runs Call's expression in the stopped function's environment, and then the expression Hit gives back.
+      ⎕TRAP←(⊂1001 'E' '⍎⍎#.Lines.Call'),⊂⍣(2=|≡⎕TRAP)⊢⎕TRAP
+    ∇
+
+    ∇ r←Call;name
+    ⍝ → an expression that calls Hit with the stopped function's variables, read in its own environment, so no name of Hit's can hide one.
+    ⍝ Each list ends with '0', because ⍎¨ on an empty list would run ⍎ on its prototype.
+    ⍝ Only a dfn has ⍺ and ⍵, and ⎕NC'⍵' is a DOMAIN ERROR in a tradfn.
+      name←7↓2⊃⎕XSI
+      r←'#.Lines.Hit((⎕NL ¯2),⊂''0'')(⍎¨(⎕NL ¯2),⊂''0'')'
+      :If 2=(kinds,0)[names⍳⊂name]
+          r,←'(⍎¨(,¨''⍺⍵''/⍨2=(⎕NC''⍺''),⎕NC''⍵''),⊂''0'')'
+      :Else
+          r,←'(,⊂''0'')'
+      :EndIf
+    ∇
+
+    ∇ r←HeaderNames name;header
+    ⍝ The names in a tradfn's header: its result, its arguments and its locals.
+      r←⍬
+      :If 3.1 4.1∊⍨#.Main.⎕NC⊂name
+          header←⊃#.Main.⎕NR name
+          header←(∧\'⍝'≠header)/header
+          r←Words header
+          r←r~⊂name
+          r←r/⍨'⎕'≠⊃¨r
+      :EndIf
+    ∇
+
+    ∇ map←LineMap name;lines;words;k;opens
+    ⍝ A tradfn stops on its control lines, blank lines and comments too.
+    ⍝ :EndFor and :EndRepeat go back into the loop, so they are sent as the line that opened it. :EndWhile goes on to its :While line, which is sent anyway.
+    ⍝ Resuming at a line such as :ElseIf runs its test again, even when Dyalog stopped there on its way past to :EndIf.
+    ⍝ So those lines get ¯1, and Started puts no stop on them.
+      lines←#.Main.⎕NR name
+      map←¯1+⍳≢lines
+      :If 3.1 4.1∊⍨#.Main.⎕NC⊂name
+          words←{1⎕C⊃(⊂''),⍨(' '≠w)⊆w←(∧\'⍝'≠⍵)/⍵}¨lines
+          opens←⍬
+          :For k :In ⍳≢lines
+              :Select k⊃words
+              :CaseList ':FOR' ':REPEAT'
+                  opens,←k
+              :CaseList ':ENDFOR' ':ENDREPEAT'
+                  :If 0<≢opens
+                      map[k]←¯1+⊃⌽opens
+                      opens←¯1↓opens
+                  :EndIf
+              :Case ':UNTIL'
+                  opens←¯1↓opens
+              :Case ''
+                  map[k]←¯1
+              :CaseList SKIPPED
+                  map[k]←¯1
+              :EndSelect
+          :EndFor
+          map[1]←0
+      :EndIf
+    ∇
+
+    SKIPPED←':ENDWHILE' ':ELSE' ':ELSEIF' ':ANDIF' ':ORIF' ':CASE' ':CASELIST' ':ENDIF' ':ENDSELECT' ':ENDTRAP' ':ENDHOLD' ':ENDWITH' ':END'
+
+    Words←{⍵{(⍺∊WORD)⊆⍺}⍵}
+    WORD←'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_∆⍙⎕ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÐÑÒÓÔÕÖØÙÚÛÜÝßàáâãäåæçèéêëìíîïðñòóôõöøùúûüþ'
+    Trim←{⍵~' '}
+
+    ∇ r←Hit(vnames vvalues args);xsi;lc;name;i;depth;line;exit;kind;own;mine;values;fresh;hidden;globals;step
+    ⍝ Runs at each stop, in the stopped function's environment.
+    ⍝ vnames and vvalues are the variables it sees, and args its ⍺ and ⍵ if it is a dfn.
+    ⍝ → the expression the trap runs next: a branch to the stopped line in a tradfn, or '0' in a dfn.
+      vnames←Trim¨¯1↓vnames
+      vvalues←¯1↓vvalues
+      args←¯1↓args
+      (xsi lc)←1↓¨⎕XSI ⎕LC
+      name←7↓⊃xsi
+      i←names⍳⊂name
+      r←'0'
+      :If i>≢names
+          ⍝ A stop in a function this file didn't fix, such as one with the same name in another namespace
+          :Return
+      :EndIf
+      kind←i⊃kinds
+      :If kind=1
+          r←'→',⍕⊃lc
+      :EndIf
+      depth←+/{(⊂⍵)∊names}¨{7↓⍵}¨xsi/⍨(⊂'#.Main.')≡¨7↑¨xsi
+      exit←0=⊃lc
+      step←⊃lc
+      :If step<≢i⊃maps
+          step←(1+step)⊃i⊃maps
+      :EndIf
+      :If step<0
+          ⍝ A line that is only :Else or :EndIf
+          :Return
+      :EndIf
+      line←(i⊃starts)+step
+
+      ⍝ Frames above this depth have returned without a stop at their end, as a dfn does
+      :If depth≤≢frameNames
+          :If (kind=2)∧(depth=≢frameNames)∧(line≤depth⊃frameLines)
+              ⍝ A dfn never goes back to an earlier line, so this is a new call at the same depth
+              depth Drop depth-1
+          :ElseIf depth<≢frameNames
+              depth Drop depth
+          :EndIf
+      :EndIf
+
+      ⍝ The variables of #.Main itself. Any tradfn on the stack can hide some of them with its locals, which every function it calls sees.
+      hidden←⊃,/(⊂⍬),{(names⍳⊂⍵)⊃locals,⊂⍬}¨{7↓⍵}¨xsi/⍨(⊂'#.Main.')≡¨7↑¨xsi
+      globals←(#.Main.⎕NL ¯2)~hidden
+
+      ⍝ The frame's own variables: a tradfn's header names, or what a dfn sees apart from those of #.Main and its callers
+      own←{kind=1:⍵∊i⊃locals ⋄ ~⍵∊globals,hidden}vnames
+      mine←(own/vnames),(≢args)↑(⊂'⍵'),⍨(2=≢args)/⊂'⍺'
+      values←(own/vvalues),args
+      :If (depth=1)∧(name≡'Main')∧args≡,⊂⍬
+          ⍝ Interop.Run calls a dfn Main with ⍬
+          mine values←¯1↓¨mine values
+      :EndIf
+
+      SendGlobals vnames vvalues own globals
+
+      fresh←depth>≢frameNames
+      :If fresh
+          frameNames,←⊂name
+          frameLines,←line
+          frameLocals,←⊂⍬
+          frameValues,←⊂⍬
+      :EndIf
+
+      :If exit
+          SendLocals depth(depth⊃frameLines)mine values
+          depth Drop depth-1
+          :If 0<≢frameLines
+              current←⊃⌽frameLines
+          :EndIf
+          :Return
+      :EndIf
+
+      :If fresh
+          Started_line line
+          SendLocals depth line mine values
+      :Else
+          SendLocals depth(depth⊃frameLines)mine values
+          Started_line line
+      :EndIf
+      (depth⊃frameLines)←line
+      :If LIMIT≤count
+          Stop line
+      :EndIf
+    ∇
+
+    ∇ Started_line line
+      #.Interop.Event'line_started'(⍕line)
+      current←line
+      count+←1
+    ∇
+
+    ∇ depth Drop keep
+    ⍝ Forgets the frames after the first keep.
+      frameNames frameLines frameLocals frameValues←keep↑¨frameNames frameLines frameLocals frameValues
+      :If 0<≢frameLines
+          current←⊃⌽frameLines
+      :EndIf
+    ∇
+
+    ∇ SendLocals(depth line mine values);old;oldValues;j;k
+    ⍝ Sends each local that is new or has a new value since the frame's last stop, against the line that set it.
+      old←depth⊃frameLocals
+      oldValues←depth⊃frameValues
+      :For j :In ⍳≢mine
+          k←old⍳mine[j]
+          :If k>≢old
+          :OrIf ~(k⊃oldValues)≡j⊃values
+              #.Interop.Event'variable_changed'(⍕line)(j⊃mine)(Format j⊃values)
+          :EndIf
+      :EndFor
+      (depth⊃frameLocals)←mine
+      (depth⊃frameValues)←values
+    ∇
+
+    ∇ SendGlobals(vnames vvalues own globals);g;gv;j;k
+    ⍝ Sends each variable of #.Main that is new or has a new value since the last stop, against the line the program was on.
+      g←(~own)/vnames
+      gv←(~own)/vvalues
+      gv←gv/⍨g∊globals
+      g←g/⍨g∊globals
+      :For j :In ⍳≢g
+          k←globalNames⍳g[j]
+          :If k>≢globalNames
+          :OrIf ~(k⊃globalValues)≡j⊃gv
+              :If 0<current
+                  #.Interop.Event'variable_changed'(⍕current)(j⊃g)(Format j⊃gv)
+              :EndIf
+          :EndIf
+      :EndFor
+      globalNames←g
+      globalValues←gv
+    ∇
+
+    ∇ Stop line;name
+    ⍝ Sends @lines_stopped and takes every stop away, so the program carries on untraced.
+      #.Interop.Event'lines_stopped'(⍕line)
+      :For name :In names
+          {}⍬ ⎕STOP'#.Main.',name
+      :EndFor
+    ∇
+
+    ∇ r←Format value
+    ⍝ The value as APL would write it, such as 'abc', 1 2 3 or 2 3⍴1 2 3 4 5 6, cut at MAX_VALUE characters.
+      r←Repr value
+      :If MAX_VALUE<≢r
+          r←(MAX_VALUE↑r),'…'
+      :EndIf
+    ∇
+
+    Repr←{
+        9=⎕NC'⍵':⍕⍵
+        1<≢⍴⍵:(⍕⍴⍵),'⍴',Repr,⍵
+        0=≢⍵:(1+' '≡⊃⍵)⊃'⍬' ''''''
+        ' '=⊃0⍴⊃⍵:Quote ⍵
+        0=≡⍵:Number ⍵
+        1=≡⍵:Number ⍵
+        ¯1↓∊{(Item ⍵),' '}¨⍵
+    }
+    Item←{(1=≢⍵)∧(0=≡⍵)∨1=≢⍴⍵:Repr ⍵ ⋄ (' '=⊃0⍴⊃⍵)∧1=≡⍵:Repr ⍵ ⋄ '(',(Repr ⍵),')'}
+    Quote←{1=≡⍵:'''',((1+''''=t)/t←,⍵),'''' ⋄ ¯1↓∊{(Item ⍵),' '}¨⍵}
+    Number←{⍕⍵}
+
+:EndNamespace

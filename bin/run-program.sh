@@ -23,11 +23,20 @@ fi
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\ttests.results_per_test\tprograms.stdout\n' >&9
+    printf '@launched\ttests.results_per_test\tprograms.stdout\tprograms.executed_lines\n' >&9
 fi
 
 cd "$1" || exit 1
 
+# The world's Interop.Run fixes this file's namespace and calls its Started before Main.Main.
+# Lines.apln sends each line of Main.apln as it runs, with the values it sets.
+export INTEROP_SCRIPTS="/opt/test-runner/program/Lines.apln"
+
+# A dfn that Lines.apln stops at waits in the session for its next line of input.
+# After main.apls, the session reads this line again and again: it resumes the
+# stopped function, or ends the session once nothing is waiting.
+resume="→⎕LC⊣⍎(1+0=≢⎕LC)⊃'0' '⎕OFF'"
+
 # Dyalog ends each line it writes to a redirected stdout with a carriage return
 set -o pipefail
-dyalog -script main.apls | tr '\r' '\n'
+{ cat main.apls; yes "${resume}" || true; } | dyalog -script /dev/stdin | tr '\r' '\n'
