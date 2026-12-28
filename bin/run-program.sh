@@ -23,14 +23,19 @@ fi
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\ttests.results_per_test\tprograms.stdout\tprograms.executed_lines\n' >&9
+    printf '@launched\ttests.results_per_test\tprograms.stdout\tprograms.executed_lines\tprograms.stdout_per_line\n' >&9
 fi
 
 cd "$1" || exit 1
 
 # The world's Interop.Run fixes this file's namespace and calls its Started before Main.Main.
 # Lines.apln sends each line of Main.apln as it runs, with the values it sets.
-export INTEROP_SCRIPTS="/opt/test-runner/program/Lines.apln"
+# Stdout.apln sends what the program prints, with the line that printed it.
+export INTEROP_SCRIPTS="/opt/test-runner/program/Lines.apln /opt/test-runner/program/Stdout.apln"
+
+# Stdout.apln reads what the program prints back from this file.
+DYALOG_STDOUT=$(mktemp)
+export DYALOG_STDOUT
 
 # A dfn that Lines.apln stops at waits in the session for its next line of input.
 # After main.apls, the session reads this line again and again: it resumes the
@@ -38,5 +43,8 @@ export INTEROP_SCRIPTS="/opt/test-runner/program/Lines.apln"
 resume="→⎕LC⊣⍎(1+0=≢⎕LC)⊃'0' '⎕OFF'"
 
 # Dyalog ends each line it writes to a redirected stdout with a carriage return
-set -o pipefail
-{ cat main.apls; yes "${resume}" || true; } | dyalog -script /dev/stdin | tr '\r' '\n'
+{ cat main.apls; yes "${resume}" || true; } | dyalog -script /dev/stdin > "${DYALOG_STDOUT}"
+status=$?
+tr '\r' '\n' < "${DYALOG_STDOUT}"
+rm "${DYALOG_STDOUT}"
+exit ${status}
