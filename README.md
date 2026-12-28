@@ -86,9 +86,30 @@ When you've made modifications to the code that will result in a new "golden" st
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script, and the program's library uses them.
 The program's error output and exit code are Dyalog's own.
 Dyalog ends each line it writes to a redirected stdout with a carriage return, and the script turns each one into a line feed.
-`bin/run-program-tests.sh` tests the script with the program in `program-tests/maze`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
+`bin/run-program-tests.sh` tests the script with the programs in `program-tests`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
 
 `bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test` and `programs.stdout`, separated by tabs.
+It also names `programs.executed_lines`.
+
+### Executed lines
+
+`program/Lines.apln` sends each line of `Main.apln` as it runs, with the values each line sets.
+`bin/run-program.sh` names it in `INTEROP_SCRIPTS`, so the world's `Interop.Run` fixes it and calls its `Started` before `Main.Main`.
+
+- `Started` puts a stop (`⎕STOP`) on every line of each function in `Main.apln`, and adds a `⎕TRAP` on event 1001, which runs at each stop.
+- At each stop the trap reads the function's variables in its own environment and passes them to `Hit`.
+  `Hit` sends `@variable_changed` for each value that is new or has changed, against the line that set it, and then `@line_started`.
+- In a tradfn, the trap then branches back to the stopped line.
+  A dfn can't branch, so it suspends instead.
+  After `main.apls`, `bin/run-program.sh` keeps feeding the session one line that resumes a suspended function, or ends the session once nothing is suspended.
+- A tradfn's variables are its header names, and a dfn's are what it sees apart from the names of `Main` and its callers, with `⍺` and `⍵`.
+  Changes to the variables of the `Main` namespace are sent against the line the program is on.
+- A tradfn also stops at its end, so a change made by its last line is sent.
+  A dfn has no such stop, so a change made by its last line isn't sent.
+- Dyalog stops at `:ElseIf` and `:Case` lines even on its way past them, and resuming there runs their test again. So those lines, `:Else` and the ends of blocks get no stop and aren't sent.
+  `:EndFor` is sent as its `:For` line, because the loop's next value is set there.
+- Values are shown as APL writes them, such as `'abc'`, `1 2 3` or `2 3⍴1 2 3 4 5 6`, cut at 200 characters.
+- After 10,000 lines the program sends `@lines_stopped` and carries on untraced.
 
 ## Benchmarking
 

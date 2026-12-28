@@ -1,0 +1,26 @@
+:Namespace Main
+    ⎕PATH←'#.Maze'
+    total←0
+
+    ∇ r←Walk n;i
+      r←0
+      :For i :In ⍳n
+          Move
+          r+←1
+      :EndFor
+    ∇
+
+    Twice←{
+        a←⍵×2
+        a+1
+    }
+
+    ∇ Main;steps;name
+      steps←Walk 2
+      total←total+steps
+      name←'it''s'
+      :If CanMove ⋄ Move ⋄ Move ⋄ :EndIf
+      steps←Twice steps
+      ⎕←'done ',⍕steps
+    ∇
+:EndNamespace

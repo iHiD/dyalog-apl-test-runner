@@ -1,5 +1,5 @@
 :Namespace Interop
-⍝ Passes each call of one of the library's functions to the caller, and returns the reply.
+⍝ Passes each call of one of the world's functions to the engine, and returns the reply.
 ⍝ INTEROP_CALLS and INTEROP_REPLIES hold the paths of the two named pipes.
 
     ⎕IO ⎕ML←1 1
@@ -7,16 +7,18 @@
     TAB←⎕UCS 9
     PROGRAM←'Main.apln'
     started←0
+    hooks←⍬
 
     ∇ reply←name Exec args;line;status;tab
     ⍝ Sends the call with the line of Main.apln that made it → the value of the reply.
     ⍝ args is a list of character vectors.
-    ⍝ It stops the program if the caller replies with an error, or says the run is complete.
+    ⍝ It stops the program if the engine replies with an error, or says the scenario is complete.
       reply←''
       :If ~started
           ⍝ A broken line of Main.apln can run while the file is being fixed
           :Return
       :EndIf
+      Notify'Calling'
       Send∊(⊂name),TAB∘,¨(⊂⍕CallerLine),args
       reply←Receive
       tab←reply⍳TAB
@@ -33,16 +35,26 @@
     Boolean←{⊃(1+0≢⍵)⌷'false' 'true'}
     ToNumber←{⊃2⊃⎕VFI'¯'@('-'∘=)⍵}
 
-    ∇ Run;files;lines;call;result;⎕TRAP
+    ∇ Run;files;lines;call;result;scripts;script;⎕TRAP
     ⍝ Loads every namespace in the folder and calls Main.Main
+      calls←(Environment'INTEROP_CALLS')⎕NTIE 0 1
+      replies←(Environment'INTEROP_REPLIES')⎕NTIE 0 0
       files←⊃⎕NINFO⍠1⊢'*.apln'
       {}{2 #.⎕FIX'file://',⍵}¨files~'Interop.apln'PROGRAM
+
+      ⍝ A runner can add its own namespaces by naming their files in INTEROP_SCRIPTS, separated by spaces.
+      ⍝ Each one's Fixed, Started, Calling, Failed and Finished run at those points, if it has them.
+      scripts←Environment'INTEROP_SCRIPTS'
+      :For script :In (' '≠scripts)⊆scripts
+          hooks,←#⍎⊃2 #.⎕FIX'file://',script
+      :EndFor
 
       ⍝ ⎕FIX counts lines from 0, and prints an error with that number.
       ⍝ A comment line in front makes its numbers the lines of the file.
       lines←⊃⎕NGET PROGRAM 1
       ⎕SIGNAL 0
       {}2 #.⎕FIX(⊂'⍝ ',PROGRAM),lines
+      Notify'Fixed'
       :If 0≠⎕DMX.EN
           ⎕OFF 1
       :EndIf
@@ -51,24 +63,43 @@
           ⎕OFF 1
       :EndIf
 
-      calls←(Environment'INTEROP_CALLS')⎕NTIE 0 1
-      replies←(Environment'INTEROP_REPLIES')⎕NTIE 0 0
       started←1
       {}'program_started'Exec ⍬
 
       ⎕TRAP←(0 1000)'E' '#.Interop.Fail'
+      ⍝ A hook's Started can add to this ⎕TRAP, because it is Run's
+      Notify'Started'
       (result call)←(1 1⊃#.Main.⎕AT'Main')('#.Main.Main',' ⍬'/⍨0≠1 2⊃#.Main.⎕AT'Main')
       :If result=0
           ⍎call
       :Else
           {}⍎call
       :EndIf
+      Notify'Finished'
     ∇
+
+    ∇ Notify name;hook
+    ⍝ Runs the function of each of the runner's namespaces with this name.
+      :For hook :In hooks
+          :If 3=hook.⎕NC name
+              hook⍎name
+          :EndIf
+      :EndFor
+    ∇
+
+    ∇ Event fields
+    ⍝ Sends an event, such as @line_started with its line. fields is a list of character vectors, each escaped.
+      Send'@',¯1↓∊(Escape¨fields),¨TAB
+    ∇
+
+    SPECIAL←'\',TAB,NL,⎕UCS 13
+    Escape←{text←⍕⍵ ⋄ 0=≢text:'' ⋄ ∊{⍵∊SPECIAL:'\',(SPECIAL⍳⍵)⊃'\tnr' ⋄ ⍵}¨text}
 
     ∇ Fail;line;dm
     ⍝ Runs where an error happened that the program didn't trap.
     ⍝ Prints the error as the session shows it, with the line of Main.apln in front.
       ⎕TRAP←0⍴⎕TRAP
+      Notify'Failed'
       line←CallerLine
       dm←⎕DMX.DM
       ⍞←((×line)/PROGRAM,':',(⍕line),': '),⎕DMX.EM,((×≢⎕DMX.Message)/': ',⎕DMX.Message),NL
