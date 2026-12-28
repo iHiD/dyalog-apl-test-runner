@@ -1,0 +1,4 @@
+⍝ The test runner starts a program with: dyalog -script main.apls
+⍝ Interop.Run loads the library and Main.apln, then calls Main.Main.
+{}2 ⎕FIX'file://Interop.apln'
+Interop.Run

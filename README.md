@@ -86,9 +86,24 @@ When you've made modifications to the code that will result in a new "golden" st
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script, and the program's library uses them.
 The program's error output and exit code are Dyalog's own.
 Dyalog ends each line it writes to a redirected stdout with a carriage return, and the script turns each one into a line feed.
-`bin/run-program-tests.sh` tests the script with the program in `program-tests/maze`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
+`bin/run-program-tests.sh` tests the script with the programs in `program-tests`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
 
 `bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test` and `programs.stdout`, separated by tabs.
+It also names `programs.structured_errors`.
+
+### Structured errors
+
+`program/Errors.apln` sends each error as `@error_raised`, with one `@error_frame_added` for each function of `Main.apln` it happened in.
+`bin/run-program.sh` names it in `INTEROP_SCRIPTS`, so the world's `Interop.Run` fixes it and calls its `Fixed` and `Failed`.
+
+- `⎕FIX` writes each function it can't fix to stderr, as `line(8,0) : error AC0040: could not fix function ...`.
+  `bin/run-program.sh` sends stderr to a file named in `DYALOG_STDERR`, and `Fixed` reads that file back after `Main.apln` is fixed.
+  It sends each message as an error of the kind `compile`, with Dyalog's code (such as `AC0040`) as its type, and the column where the function's line starts.
+  Once the program ends, the script copies the file to stderr.
+- Dyalog finds most mistakes only when a line runs, such as an unpaired parenthesis (`SYNTAX ERROR`).
+  `Failed` runs in the world's `Interop.Fail`, and sends these as the kind `runtime`, with `⎕DMX.EM` as the type and `⎕DMX.Message` as the message.
+  The column is where the caret in `⎕DMX.DM` points, counted in the line of `Main.apln`, and `raw` is `⎕DMX.DM`.
+- The frames are the functions of `Main.apln` on the stack, innermost first.
 
 ## Benchmarking
 

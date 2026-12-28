@@ -1,0 +1,13 @@
+:Namespace Main
+    ⎕PATH←'#.Maze'
+
+    ∇ r←Half x
+      Move
+      r←x÷0
+    ∇
+
+    ∇ Main
+      Move
+      {}Half 4
+    ∇
+:EndNamespace

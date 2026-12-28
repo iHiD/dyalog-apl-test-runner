@@ -1,0 +1,34 @@
+:Namespace Maze
+⍝ The functions of the maze library. A program reaches them by name once it has set ⎕PATH←'#.Maze'.
+
+    ∇ {r}←Move
+    ⍝ Moves the character one cell forward.
+      r←⍬⊣'move' #.Interop.Exec ⍬
+    ∇
+
+    ∇ {r}←TurnLeft
+    ⍝ Turns the character 90 degrees to its left.
+      r←⍬⊣'turn_left' #.Interop.Exec ⍬
+    ∇
+
+    ∇ {r}←TurnRight
+    ⍝ Turns the character 90 degrees to its right.
+      r←⍬⊣'turn_right' #.Interop.Exec ⍬
+    ∇
+
+    ∇ r←CanMove
+    ⍝ Says whether the cell ahead of the character is free.
+      r←'true'≡'can_move' #.Interop.Exec ⍬
+    ∇
+
+    ∇ r←CanTurnLeft
+    ⍝ Says whether the cell to the character's left is free.
+      r←'true'≡'can_turn_left' #.Interop.Exec ⍬
+    ∇
+
+    ∇ r←CanTurnRight
+    ⍝ Says whether the cell to the character's right is free.
+      r←'true'≡'can_turn_right' #.Interop.Exec ⍬
+    ∇
+
+:EndNamespace
