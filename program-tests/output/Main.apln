@@ -1,0 +1,16 @@
+:Namespace Main
+    ⎕PATH←'#.Maze'
+
+    ∇ r←Greet n
+      ⎕←'hi ',n
+      r←n
+    ∇
+
+    ∇ Main;x
+      ⎕←'start'
+      x←Greet 'bob'
+      ⎕←'a' ⋄ Move ⋄ ⎕←'b'
+      ⎕←2 2⍴⍳4
+      ⎕←'tab',(⎕UCS 9),'end'
+    ∇
+:EndNamespace

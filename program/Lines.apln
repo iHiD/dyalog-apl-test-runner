@@ -137,6 +137,10 @@
       :If kind=1
           r←'→',⍕⊃lc
       :EndIf
+      ⍝ What the program printed since the last stop came from the line it was on then
+      :If 9=#.⎕NC'Stdout'
+          #.Stdout.Flush current
+      :EndIf
       depth←+/{(⊂⍵)∊names}¨{7↓⍵}¨xsi/⍨(⊂'#.Main.')≡¨7↑¨xsi
       exit←0=⊃lc
       step←⊃lc

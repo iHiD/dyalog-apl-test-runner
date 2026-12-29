@@ -1,0 +1,45 @@
+:Namespace Stdout
+⍝ Sends what the program prints as @stdout_written, with the line that printed it.
+⍝ bin/run-program.sh sends Dyalog's stdout to the file in DYALOG_STDOUT, and Dyalog writes to it at once.
+⍝ So at each stop of Lines.apln, before each world call and when the program ends, Flush sends what the file has gained since.
+⍝ Afterwards the script copies the file to stdout, and the engine cuts out the text these events already sent.
+
+    ⎕IO ⎕ML←1 1
+    file←0
+    sent←0
+
+    ∇ Started
+      :Trap 22
+          file←(#.Interop.Environment'DYALOG_STDOUT')⎕NTIE 0 64
+      :EndTrap
+    ∇
+
+    ∇ Calling
+      Flush #.Interop.CallerLine
+    ∇
+
+    ∇ Failed
+      Flush #.Interop.CallerLine
+    ∇
+
+    ∇ Finished
+      Flush #.Lines.current
+    ∇
+
+    ∇ Flush line;size;text
+    ⍝ Sends what the program has printed since the last Flush, against this line, or no line if it is 0.
+    ⍝ Dyalog ends each line it prints with a carriage return, which is sent as a new line.
+      :If file=0
+          :Return
+      :EndIf
+      size←⎕NSIZE file
+      :If size>sent
+          text←⎕NREAD file 80(size-sent)sent
+          sent←size
+          text←'UTF-8'⎕UCS ⎕UCS text
+          text←(⎕UCS 10)@((⎕UCS 13)∘=)text
+          #.Interop.Event'stdout_written'((0<line)/⍕line)text
+      :EndIf
+    ∇
+
+:EndNamespace
