@@ -106,7 +106,8 @@ It also names `programs.executed_lines` and `programs.stdout_per_line`.
   Changes to the variables of the `Main` namespace are sent against the line the program is on.
 - A tradfn also stops at its end, so a change made by its last line is sent.
   A dfn has no such stop, so a change made by its last line isn't sent.
-- Dyalog stops at `:ElseIf` and `:Case` lines even on its way past them, and resuming there runs their test again. So those lines, `:Else` and the ends of blocks get no stop and aren't sent.
+- Dyalog stops at `:ElseIf` and `:Case` lines even on its way past them, and resuming there runs their test again.
+  So those lines, `:Else` and the ends of blocks get no stop and aren't sent.
   `:EndFor` is sent as its `:For` line, because the loop's next value is set there.
 - Values are shown as APL writes them, such as `'abc'`, `1 2 3` or `2 3⍴1 2 3 4 5 6`, cut at 200 characters.
 - After 10,000 lines the program sends `@lines_stopped` and carries on untraced.
