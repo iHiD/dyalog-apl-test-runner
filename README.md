@@ -89,7 +89,7 @@ Dyalog ends each line it writes to a redirected stdout with a carriage return, a
 `bin/run-program-tests.sh` tests the script with the programs in `program-tests`, and `bin/run-tests-in-docker.sh` runs it after the golden tests.
 
 `bin/run-program.sh` starts by sending one line on the calls pipe, which names the runner's features: `@launched`, then `tests.results_per_test` and `programs.stdout`, separated by tabs.
-It also names `programs.executed_lines`.
+It also names `programs.executed_lines`, `programs.stdout_per_line` and `programs.structured_errors`.
 
 ### Executed lines
 
@@ -111,6 +111,33 @@ It also names `programs.executed_lines`.
   `:EndFor` is sent as its `:For` line, because the loop's next value is set there.
 - Values are shown as APL writes them, such as `'abc'`, `1 2 3` or `2 3⍴1 2 3 4 5 6`, cut at 200 characters.
 - After 10,000 lines the program sends `@lines_stopped` and carries on untraced.
+
+### Stdout per line
+
+`program/Stdout.apln` sends what the program prints as `@stdout_written`, with the line that printed it.
+`bin/run-program.sh` names it in `INTEROP_SCRIPTS` after `Lines.apln`.
+
+- The script sends Dyalog's stdout to a file named in `DYALOG_STDOUT`, and Dyalog writes each print to it at once.
+- At each stop of `Lines.apln`, `Flush` sends what the file has gained since the last stop, against the line the program was on.
+  It also sends it before each world call and when the program fails, against the caller's line, and when `Main` returns.
+- Dyalog ends each printed line with a carriage return, which is sent as a new line.
+- Once the program ends, the script copies the file to stdout, and the engine cuts out the text these events already sent.
+  If the program ends with `⎕OFF`, what it printed after its last stop or world call stays in plain stdout, with no line.
+- After `@lines_stopped`, prints are sent only before world calls and when `Main` returns.
+
+### Structured errors
+
+`program/Errors.apln` sends each error as `@error_raised`, with one `@error_frame_added` for each function of `Main.apln` it happened in.
+`bin/run-program.sh` names it in `INTEROP_SCRIPTS`, so the world's `Interop.Run` fixes it and calls its `Fixed` and `Failed`.
+
+- `⎕FIX` writes each function it can't fix to stderr, as `line(8,0) : error AC0040: could not fix function ...`.
+  `bin/run-program.sh` sends stderr to a file named in `DYALOG_STDERR`, and `Fixed` reads that file back after `Main.apln` is fixed.
+  It sends each message as an error of the kind `compile`, with Dyalog's code (such as `AC0040`) as its type, and the column where the function's line starts.
+  Once the program ends, the script copies the file to stderr.
+- Dyalog finds most mistakes only when a line runs, such as an unpaired parenthesis (`SYNTAX ERROR`).
+  `Failed` runs in the world's `Interop.Fail`, and sends these as the kind `runtime`, with `⎕DMX.EM` as the type and `⎕DMX.Message` as the message.
+  The column is where the caret in `⎕DMX.DM` points, counted in the line of `Main.apln`, and `raw` is `⎕DMX.DM`.
+- The frames are the functions of `Main.apln` on the stack, innermost first.
 
 ## Benchmarking
 
